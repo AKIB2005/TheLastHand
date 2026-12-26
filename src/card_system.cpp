@@ -92,6 +92,19 @@ bool IsCardUsable(const GameState &state, const CardDef &card) {
   return true;
 }
 
+// A triggered joker only acts in FireJokers, so it never changes the mods when
+// it is picked or replaced.
+bool IsPassive(const CardDef &joker) {
+  return joker.trigger.on == JokerEvent::None;
+}
+
+void ApplyPassive(GameState &state, const CardDef &joker) {
+  if (!IsPassive(joker))
+    return;
+  for (const Effect &effect : joker.effects)
+    ApplyEffect(state, effect);
+}
+
 } // namespace
 
 void OfferCards(GameState &state, const std::string &pool, int count) {
@@ -245,17 +258,34 @@ void ApplyEffect(GameState &state, const Effect &effect) {
 }
 
 bool ReplaceJoker(GameState &state, int jokerIndex) {
-  (void)state;
-  (void)jokerIndex;
-  // TODO(card): see card_system.hpp.
-  return false;
+  if (state.phase != Phase::LevelReward || state.pendingJoker.empty() ||
+      jokerIndex < 0 || jokerIndex >= static_cast<int>(state.jokers.size()))
+    return false;
+
+  HeldJoker &held = state.jokers[jokerIndex];
+  const CardDef &oldJoker = *state.data.FindCard(held.id);
+  const CardDef &newJoker = *state.data.FindCard(state.pendingJoker);
+  if (IsPassive(oldJoker)) {
+    for (const Effect &effect : oldJoker.effects)
+      RevertEffect(state, effect);
+  }
+  ApplyPassive(state, newJoker);
+  held = HeldJoker{newJoker.id, 0};
+  state.pendingJoker.clear();
+  FinishReward(state);
+  return true;
 }
 
 bool PickJoker(GameState &state, const CardDef &card) {
-  (void)state;
-  (void)card;
-  // TODO(card): see card_system.hpp.
-  return false;
+  if (static_cast<int>(state.jokers.size()) >= kMaxJokers) {
+    state.pendingJoker = card.id; // ReplaceJoker finishes the pick.
+    return true;
+  }
+
+  state.jokers.push_back(HeldJoker{card.id, 0});
+  ApplyPassive(state, card);
+  FinishReward(state);
+  return true;
 }
 
 void RevertEffect(GameState &state, const Effect &effect) {
