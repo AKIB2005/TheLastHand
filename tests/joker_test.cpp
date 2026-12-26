@@ -23,8 +23,16 @@ bool Near(const StatMods &a, const StatMods &b) {
          Near(a.fireRate, b.fireRate);
 }
 
+// Cards in data/ can change, so a missing one is reported by name.
+const CardDef &Card(const GameData &data, const std::string &id) {
+  const CardDef *card = data.FindCard(id);
+  if (!card)
+    throw std::runtime_error("card not found: " + id);
+  return *card;
+}
+
 void Apply(GameState &state, const std::string &id) {
-  for (const Effect &e : state.data.FindCard(id)->effects)
+  for (const Effect &e : Card(state.data, id).effects)
     ApplyEffect(state, e);
 }
 
@@ -55,7 +63,7 @@ bool Holds(const GameState &state, const Ids &ids) {
 // A finished pick may leave LevelReward, so every pick sets the phase again.
 bool Pick(GameState &state, const std::string &id) {
   state.phase = Phase::LevelReward;
-  return PickJoker(state, *state.data.FindCard(id));
+  return PickJoker(state, Card(state.data, id));
 }
 
 void PickAll(GameState &state, const Ids &ids) {
@@ -168,7 +176,7 @@ int main() {
     Check(errors.empty(), "data loads");
 
     // A triggered joker with the same buffs as a passive one.
-    CardDef frenzy = *data.FindCard("joker_overclock");
+    CardDef frenzy = Card(data, "joker_overclock");
     frenzy.id = "frenzy";
     frenzy.trigger.on = JokerEvent::WaveStart;
     data.cards.push_back(frenzy);
