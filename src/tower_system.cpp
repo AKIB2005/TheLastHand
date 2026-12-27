@@ -163,10 +163,27 @@ void UpdateTowers(GameState &state, float dt) {
     if (!target)
       continue;
 
-    target->TakeDamage(stats.damage, tower.def->damageType);
+    const Vector2 hitPos = target->Position();
+    const auto hit = [&](Enemy &enemy) {
+      enemy.TakeDamage(stats.damage, tower.def->damageType);
+      if (stats.slowFactor > 0.0f)
+        enemy.ApplySlow(stats.slowFactor, stats.slowDuration);
+    };
+
+    hit(*target);
+    // Without the radius check, a radius of 0 would still hit enemies standing
+    // exactly on the target.
+    if (stats.splashRadius > 0.0f) {
+      for (Enemy &enemy : state.enemies) {
+        if (&enemy != target && !enemy.IsDead() &&
+            CheckCollisionPointCircle(enemy.Position(), hitPos,
+                                      stats.splashRadius))
+          hit(enemy);
+      }
+    }
+
     if (stats.fireRate > 0.0f)
       tower.cooldown = 1.0f / stats.fireRate;
-    const Vector2 hitPos = target->Position();
     tower.shotX = hitPos.x;
     tower.shotY = hitPos.y;
     tower.shotFlash = 0.1f;
