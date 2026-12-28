@@ -1,0 +1,13 @@
+{
+  "id": "joker_frostyyy",
+  "name": "Frostyyy",
+  "author": "PRAVIN-952006",
+  "pool": "level_end",
+  "weight": 2,
+  "description": "Frost towers gain 30% range and 20% fire rate, while cannons lose 10% range.",
+  "effects": [
+    { "type": "buff", "target": "frost", "stat": "range", "value": 1.3 },
+    { "type": "buff", "target": "frost", "stat": "fire_rate", "value": 1.2 },
+    { "type": "buff", "target": "cannon", "stat": "range", "value": 0.9 }
+  ]
+}
