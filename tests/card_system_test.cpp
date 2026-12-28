@@ -95,11 +95,14 @@ void TestJokersWhenFull() {
 
   state.jokers.clear();
   for (int i = 0; i < kMaxJokers; ++i) {
-    state.jokers.push_back(allJokers[i % allJokers.size()]->id);
+    state.jokers.push_back(HeldJoker{allJokers[i % allJokers.size()]->id});
   }
   assert(static_cast<int>(state.jokers.size()) == kMaxJokers);
 
-  std::set<std::string> held(state.jokers.begin(), state.jokers.end());
+  std::set<std::string> held;
+  for (const HeldJoker &j : state.jokers) {
+    held.insert(j.id);
+  }
   bool sawHeldCopy = false;
 
   for (int i = 0; i < 1000; ++i) {
