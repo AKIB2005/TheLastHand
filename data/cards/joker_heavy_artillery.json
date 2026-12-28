@@ -1,0 +1,13 @@
+{
+  "id": "joker_heavy_artillery",
+  "name": "Heavy Artillery",
+  "author": "KRISHH-33",
+  "pool": "level_end",
+  "weight": 2,
+  "description": "Cannons deal 40% more damage and fire 15% faster, but archers fire 25% slower.",
+  "effects": [
+    { "type": "buff", "target": "cannon", "stat": "damage", "value": 1.4 },
+    { "type": "buff", "target": "cannon", "stat": "fire_rate", "value": 1.15 },
+    { "type": "buff", "target": "archer", "stat": "fire_rate", "value": 0.75 }
+  ]
+}
