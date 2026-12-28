@@ -1,6 +1,7 @@
 #include "ui.hpp"
 
 #include <algorithm>
+#include <string>
 
 #include "game.hpp"
 #include "raylib.h"
@@ -17,6 +18,17 @@ constexpr int kHintFont = 15;
 constexpr int kButtonFont = 18;
 constexpr int kTitleFont = 36;
 constexpr int kPromptFont = 20;
+
+std::string FitText(const std::string& text, int fontSize, int maxWidth) {
+    if (MeasureText(text.c_str(), fontSize) <= maxWidth) {
+        return text;
+    }
+    std::string out = text;
+    while (!out.empty() && MeasureText((out + "...").c_str(), fontSize) > maxWidth) {
+        out.pop_back();
+    }
+    return out.empty() ? "..." : out + "...";
+}
 
 Rectangle StartButtonRect() {
     const float w = static_cast<float>(kWorldW) / 6.0f;
@@ -92,10 +104,12 @@ void DrawJokers(const GameState& state) {
         DrawRectangle(x, slotY, slotW, slotH, fill);
         DrawRectangleLines(x, slotY, slotW, slotH, border);
 
-        const int textW = MeasureText(label, kSlotFont);
+        const int maxTextW = std::max(0, slotW - 4);
+        const std::string shown = FitText(label, kSlotFont, maxTextW);
+        const int textW = MeasureText(shown.c_str(), kSlotFont);
         const int textX = x + std::max(2, (slotW - textW) / 2);
         const int textY = slotY + (slotH - kSlotFont) / 2;
-        DrawText(label, textX, textY, kSlotFont, textColor);
+        DrawText(shown.c_str(), textX, textY, kSlotFont, textColor);
     }
 }
 
