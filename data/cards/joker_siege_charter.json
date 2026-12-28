@@ -1,0 +1,15 @@
+{
+  "id": "joker_siege_charter",
+  "name": "Siege Charter",
+  "author": "s4meer-dev",
+  "pool": "level_end",
+  "weight": 2,
+  "description": "At wave start: cannons gain 40% damage and 20% range, archers shoot 15% slower, +5 coins.",
+  "trigger": { "on": "wave_start" },
+  "effects": [
+    { "type": "buff", "target": "cannon", "stat": "damage", "value": 1.4 },
+    { "type": "buff", "target": "cannon", "stat": "range", "value": 1.2 },
+    { "type": "buff", "target": "archer", "stat": "fire_rate", "value": 0.85 },
+    { "type": "coins", "value": 5 }
+  ]
+}
