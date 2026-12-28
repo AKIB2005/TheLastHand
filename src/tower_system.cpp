@@ -4,6 +4,61 @@
 #include <random>
 
 namespace {
+constexpr float kTowerSpriteSize = 32.0f;
+constexpr float kTowerShapeSize = 24.0f;
+constexpr float kShotFlashDuration = 0.1f;
+
+Color TowerBaseColor(const TowerDef &def) {
+  return Color{
+      static_cast<unsigned char>(std::clamp(def.color[0], 0, 255)),
+      static_cast<unsigned char>(std::clamp(def.color[1], 0, 255)),
+      static_cast<unsigned char>(std::clamp(def.color[2], 0, 255)),
+      255,
+  };
+}
+
+void DrawFallbackTower(Vector2 center, Color baseColor) {
+  const float half = kTowerShapeSize * 0.5f;
+  const Rectangle body{center.x - half, center.y - half, kTowerShapeSize,
+                       kTowerShapeSize};
+  DrawRectangleRounded(body, 0.30f, 6, baseColor);
+  DrawRectangleRoundedLinesEx(body, 0.30f, 6, 1.5f, Fade(BLACK, 0.6f));
+  DrawCircleV(center, 4.5f, Fade(WHITE, 0.45f));
+  DrawCircleLinesV(center, 4.5f, Fade(BLACK, 0.35f));
+}
+
+void DrawTowerLevel(Vector2 center, int level) {
+  const int pips = std::clamp(level, 1, kTowerLevels);
+  constexpr float kPipRadius = 2.3f;
+  constexpr float kPipSpacing = 6.5f;
+  const float span = static_cast<float>(pips - 1) * kPipSpacing;
+  const float pillW = span + 9.0f;
+  constexpr float pillH = 8.0f;
+  const float barY = center.y + 14.0f;
+  const Rectangle badge{center.x - pillW * 0.5f, barY - pillH * 0.5f, pillW,
+                        pillH};
+
+  DrawRectangleRounded(badge, 0.5f, 4, Fade(BLACK, 0.78f));
+  DrawRectangleRoundedLinesEx(badge, 0.5f, 4, 1.0f, Fade(WHITE, 0.35f));
+
+  const float startX = center.x - span * 0.5f;
+  for (int i = 0; i < pips; ++i) {
+    DrawCircleV(Vector2{startX + static_cast<float>(i) * kPipSpacing, barY},
+                kPipRadius, GOLD);
+  }
+}
+
+void DrawShotTracer(Vector2 origin, const Tower &tower, Color baseColor) {
+  if (tower.shotFlash <= 0.0f)
+    return;
+
+  const Vector2 target{tower.shotX, tower.shotY};
+  const float alpha =
+      std::clamp(tower.shotFlash / kShotFlashDuration, 0.25f, 1.0f);
+  DrawLineEx(origin, target, 3.2f, Fade(baseColor, 0.85f * alpha));
+  DrawLineEx(origin, target, 1.5f, Fade(RAYWHITE, alpha));
+}
+
 const Tower *TowerAt(const GameState &state, int slot) {
   if (slot < 0 || slot >= static_cast<int>(state.slots.size()))
     return nullptr;
@@ -192,8 +247,20 @@ void UpdateTowers(GameState &state, float dt) {
 }
 
 void DrawTowers(const GameState &state, const Assets &assets) {
-  (void)state;
-  (void)assets;
-  // TODO(tower): draw sprite "tower_<id>" with assets.DrawSprite, else a
-  // coloured shape.
+  for (const Slot &slot : state.slots) {
+    if (!slot.tower || !slot.tower->def)
+      continue;
+
+    const Tower &tower = *slot.tower;
+    const Vector2 center{slot.pos.x, slot.pos.y};
+    const Color baseColor = TowerBaseColor(*tower.def);
+
+    if (!assets.DrawSprite("tower_" + tower.def->id, center,
+                           kTowerSpriteSize)) {
+      DrawFallbackTower(center, baseColor);
+    }
+
+    DrawShotTracer(center, tower, baseColor);
+    DrawTowerLevel(center, tower.level);
+  }
 }
