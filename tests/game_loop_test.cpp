@@ -1,6 +1,7 @@
 #include "game.hpp"
 
 #include <cassert>
+#include <cstdlib>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -9,6 +10,13 @@ namespace {
 
 constexpr float kDt = 0.05f;
 constexpr int kMaxSteps = 20000;
+
+void Check(bool cond, const char *msg) {
+  if (!cond) {
+    std::cerr << "FAIL: " << msg << "\n";
+    std::exit(1);
+  }
+}
 
 GameData LoadValidData() {
   std::vector<std::string> errors;
@@ -49,12 +57,12 @@ void TestPressStartOnlyInReady() {
                                   Phase::LevelReward, Phase::Won, Phase::Lost};
   for (Phase p : nonReadyPhases) {
     state.phase = p;
-    { const bool ok = PressStart(state); (void)ok; assert(!ok); }
+    Check(!PressStart(state), "PressStart refuses outside Ready");
     assert(state.phase == p);
   }
 
   state.phase = Phase::Ready;
-  { const bool ok = PressStart(state); (void)ok; assert(ok); }
+  Check(PressStart(state), "PressStart succeeds in Ready");
   assert(state.phase == Phase::Wave);
 }
 
@@ -104,7 +112,7 @@ void TestNoTowersLosesAndClearsWaveMods() {
   state.waveGlobalMods.range = 1.5f;
   state.waveGlobalMods.fireRate = 2.0f;
 
-  { const bool ok = PressStart(state); (void)ok; assert(ok); }
+  Check(PressStart(state), "PressStart succeeds in Ready");
   RunUntilPhaseLeavesWave(state);
 
   assert(state.lives == 0);
@@ -127,7 +135,7 @@ void TestWaveClearRewardAndFinishReward() {
   state.waveGlobalMods.range = 1.5f;
   state.waveGlobalMods.fireRate = 1.5f;
 
-  { const bool ok = PressStart(state); (void)ok; assert(ok); }
+  Check(PressStart(state), "PressStart succeeds in Ready");
   RunUntilPhaseLeavesWave(state);
 
   assert(state.phase == Phase::WaveReward);
@@ -165,7 +173,7 @@ void TestLevelEndRewardAdvanceAndWin() {
 
   // Clear the last wave of level 0.
   state.wave = state.TotalWaves() - 1;
-  { const bool ok = PressStart(state); (void)ok; assert(ok); }
+  Check(PressStart(state), "PressStart succeeds in Ready");
   RunUntilPhaseLeavesWave(state);
 
   assert(state.phase == Phase::LevelReward);
@@ -201,7 +209,7 @@ void TestLevelEndRewardAdvanceAndWin() {
   StartLevel(state, static_cast<int>(run.levels.size()) - 1);
   state.slots[0].tower->def = &strong;
   state.wave = state.TotalWaves() - 1;
-  { const bool ok = PressStart(state); (void)ok; assert(ok); }
+  Check(PressStart(state), "PressStart succeeds in Ready");
   RunUntilPhaseLeavesWave(state);
   assert(state.phase == Phase::LevelReward);
 
@@ -220,7 +228,7 @@ void TestEmptyOfferSkipsReward() {
   state.slots[0].tower->def = &strong;
 
   // Wave 0 finishes with nothing to offer -> skips WaveReward straight to Ready.
-  { const bool ok = PressStart(state); (void)ok; assert(ok); }
+  Check(PressStart(state), "PressStart succeeds in Ready");
   RunUntilPhaseLeavesWave(state);
   assert(state.phase == Phase::Ready);
   assert(state.wave == 1);
@@ -229,7 +237,7 @@ void TestEmptyOfferSkipsReward() {
   // Last wave of level 0 finishes with nothing to offer -> skips LevelReward
   // straight into level 1.
   state.wave = state.TotalWaves() - 1;
-  { const bool ok = PressStart(state); (void)ok; assert(ok); }
+  Check(PressStart(state), "PressStart succeeds in Ready");
   RunUntilPhaseLeavesWave(state);
   assert(state.levelIndex == 1);
   assert(state.phase == Phase::Ready);
@@ -281,7 +289,7 @@ void TestJokerWaveStartAndWaveCleared() {
   GameState baseState(baseData, baseData.runs[0], 42);
   TowerDef strongBase = MakeStrongTowerDef(*baseState.slots[0].tower->def);
   baseState.slots[0].tower->def = &strongBase;
-  { const bool ok = PressStart(baseState); (void)ok; assert(ok); }
+  Check(PressStart(baseState), "PressStart succeeds in Ready");
   RunUntilPhaseLeavesWave(baseState);
   const int killCoins = baseState.coins;
 
@@ -293,7 +301,7 @@ void TestJokerWaveStartAndWaveCleared() {
   state.jokers.push_back(HeldJoker{"test_joker_wave_start", 0});
   state.jokers.push_back(HeldJoker{"test_joker_wave_cleared", 0});
 
-  { const bool ok = PressStart(state); (void)ok; assert(ok); }
+  Check(PressStart(state), "PressStart succeeds in Ready");
   assert(state.coins == 15);
   assert(state.waveGlobalMods.damage == 1.5f);
   assert(state.waveTypeMods.count("archer") == 1);
@@ -314,7 +322,7 @@ void TestJokerWaveStartAndWaveCleared() {
   loseState.jokers.push_back(HeldJoker{"test_joker_wave_start", 0});
   loseState.jokers.push_back(HeldJoker{"test_joker_wave_cleared", 0});
 
-  { const bool ok = PressStart(loseState); (void)ok; assert(ok); }
+  Check(PressStart(loseState), "PressStart succeeds in Ready");
   assert(loseState.coins == 15);
   assert(loseState.waveGlobalMods.damage == 1.5f);
   assert(!loseState.waveTypeMods.empty());
