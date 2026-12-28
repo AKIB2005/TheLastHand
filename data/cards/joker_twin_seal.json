@@ -1,0 +1,13 @@
+{
+  "id": "joker_twin_seal",
+  "name": "Twin Seal",
+  "author": "s4meer-dev",
+  "pool": "level_end",
+  "weight": 1,
+  "description": "Whenever you play a buff card, retrigger its buffs 1 extra time and gain 4 coins.",
+  "trigger": { "on": "card_played", "effect": "buff" },
+  "retrigger": 1,
+  "effects": [
+    { "type": "coins", "value": 4 }
+  ]
+}
