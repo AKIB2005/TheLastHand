@@ -1,0 +1,13 @@
+{
+  "id": "joker_permafrost_volley",
+  "name": "Permafrost Volley",
+  "author": "KRISHH-33",
+  "pool": "level_end",
+  "weight": 2,
+  "description": "Frost towers fire 35% faster and deal 20% more damage, but cannons fire 25% slower.",
+  "effects": [
+    { "type": "buff", "target": "frost", "stat": "fire_rate", "value": 1.35 },
+    { "type": "buff", "target": "frost", "stat": "damage", "value": 1.2 },
+    { "type": "buff", "target": "cannon", "stat": "fire_rate", "value": 0.75 }
+  ]
+}
