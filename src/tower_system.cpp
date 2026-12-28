@@ -48,8 +48,9 @@ void DrawTowerLevel(Vector2 center, int level) {
   }
 }
 
-void DrawShotTracer(Vector2 origin, const Tower &tower, Color baseColor) {
-  if (tower.shotFlash <= 0.0f)
+void DrawShotTracer(const GameState &state, Vector2 origin, const Tower &tower,
+                    Color baseColor) {
+  if (state.phase != Phase::Wave || tower.shotFlash <= 0.0f)
     return;
 
   const Vector2 target{tower.shotX, tower.shotY};
@@ -260,7 +261,7 @@ void DrawTowers(const GameState &state, const Assets &assets) {
       DrawFallbackTower(center, baseColor);
     }
 
-    DrawShotTracer(center, tower, baseColor);
+    DrawShotTracer(state, center, tower, baseColor);
     DrawTowerLevel(center, tower.level);
   }
 }
