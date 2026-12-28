@@ -171,8 +171,9 @@ void UpdateTowers(GameState &state, float dt) {
     };
 
     hit(*target);
-    // Without the radius check, a radius of 0 would still hit enemies standing
-    // exactly on the target.
+    // Splash is measured from the target's centre to each enemy's centre. It
+    // ignores the enemy's radius on purpose. Without the check for 0, a tower
+    // with no splash would still hit enemies standing exactly on the target.
     if (stats.splashRadius > 0.0f) {
       for (Enemy &enemy : state.enemies) {
         if (&enemy != target && !enemy.IsDead() &&

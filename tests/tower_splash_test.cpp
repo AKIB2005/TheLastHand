@@ -6,6 +6,10 @@
 #include <string>
 #include <vector>
 
+// These tests read the live files in data/. They assume that cannon has a
+// splash radius over 2 pixels, that frost has a slow but no splash, and that
+// archer has neither.
+
 namespace {
 
 constexpr float kDt = 0.05f; // the longest step Enemy::Update takes
@@ -31,6 +35,14 @@ const EnemyDef &FindEnemy(const GameData &data, const char *id) {
   if (!enemy)
     throw std::runtime_error(std::string("enemy not found: ") + id);
   return *enemy;
+}
+
+// A grunt without armor or resist, so it loses exactly the damage of the hit.
+EnemyDef PlainGrunt(const GameData &data) {
+  EnemyDef grunt = FindEnemy(data, "grunt");
+  grunt.armor = 0.0f;
+  grunt.resist.clear();
+  return grunt;
 }
 
 void Walk(Enemy &enemy, float seconds) {
@@ -119,15 +131,15 @@ void TestSplashRadius(const GameData &data) {
 void TestDeadEnemies(const GameData &data) {
   const TowerDef &cannon = FindTower(data, "cannon");
   const EnemyDef &grunt = FindEnemy(data, "grunt");
-  EnemyDef weak = grunt;
-  weak.hp = 1; // any hit kills it
+  EnemyDef weak = PlainGrunt(data);
+  weak.hp = 1; // one hit of 1 damage kills it
   Field field(data, cannon);
   field.Add(grunt, -2.0f);
   field.Add(weak, 0.0f);
   field.Add(weak, -1.0f);
   const Enemy &target = field.state.enemies[1];
   Enemy &dead = field.state.enemies[2];
-  dead.TakeDamage(1.0f, "physical");
+  dead.TakeDamage(1.0f, cannon.damageType);
   const float deadHp = dead.Hp();
 
   const float hit =
@@ -141,9 +153,7 @@ void TestDeadEnemies(const GameData &data) {
 
 void TestArmorAndResist(const GameData &data) {
   const TowerDef &cannon = FindTower(data, "cannon");
-  EnemyDef plain = FindEnemy(data, "grunt");
-  plain.armor = 0.0f;
-  plain.resist.clear();
+  const EnemyDef plain = PlainGrunt(data);
   EnemyDef armored = plain;
   armored.armor = 2.0f;
   EnemyDef resistant = plain;
@@ -152,6 +162,8 @@ void TestArmorAndResist(const GameData &data) {
   Field field(data, cannon);
   // Buff the shot to exactly 10 damage.
   field.state.globalMods.damage = 10.0f / cannon.levels[0].damage;
+  // All three stand on the same spot. A tie goes to the first enemy in spawn
+  // order, so plain is the target and the other two are splashed.
   field.Add(plain, 0.0f);
   field.Add(armored, 0.0f);
   field.Add(resistant, 0.0f);
@@ -207,8 +219,10 @@ void TestPlainTower(const GameData &data) {
   const TowerDef &archer = FindTower(data, "archer");
   const EnemyDef &grunt = FindEnemy(data, "grunt");
   Field field(data, archer);
+  // Both stand on the same spot. A tie goes to the first enemy in spawn order,
+  // so enemy 0 is the target and enemy 1 is 0 pixels away from it.
   field.Add(grunt, 0.0f);
-  field.Add(grunt, 0.0f); // on the same spot, so 0 pixels from the target
+  field.Add(grunt, 0.0f);
   const float full = field.Hp(1);
   const float hit =
       HpAfterOneHit(field.state.enemies[0], archer.levels[0].damage, archer);
