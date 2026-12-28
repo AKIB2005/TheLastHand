@@ -1,0 +1,26 @@
+# Enemy Module
+
+## What the module does
+Handles enemies in the game (updating movement, taking damage, drawing them on screen, and applying slows). Enemy data is stored in JSON (data/enemies/).
+
+## Which files it lives in
+- src/enemy.hpp and src/enemy.cpp
+- src/enemy_system.hpp and src/enemy_system.cpp
+- data/enemies/*.json
+
+## Key types and functions
+- Enemy (Update, TakeDamage, Draw, ApplySlow)
+- UpdateEnemies
+
+## How it fits with the rest of the game
+src/enemy.hpp includes assets, data, and path where we get the enemy picture and the path its going...
+game.cpp calls UpdateEnemies which calls enemy.Update.
+
+## Gotchas from the code
+1. ReachedEnd is checked b4 IsDead in src/enemy_system.cpp, so what will happen is a dead enemy on the last frame finishing the path will cost us 1 life...
+2. 2 times repeatation of #include <algorithm> and #include <cmath> in src/enemy.cpp.
+
+## Command to try it and what I saw
+./build/the_last_hand --preview meadow
+
+I ran it and saw my Zanyyy running along the path...
