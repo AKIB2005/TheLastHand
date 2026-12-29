@@ -79,6 +79,21 @@ ctest --test-dir build --output-on-failure
 With Visual Studio, use `.\build\Release\the_last_hand.exe --validate` and add
 `-C Release` to `ctest`.
 
+## Running the tests
+
+Run all tests (data validation and every `tests/*_test.cpp` program) from the
+project root after building:
+
+```bash
+ctest --test-dir build --output-on-failure
+```
+
+With Visual Studio (multi-config generator), pass `-C Release`:
+
+```powershell
+ctest --test-dir build -C Release --output-on-failure
+```
+
 ## Troubleshooting
 
 | Problem                                             | Fix                                                                                                                                                                                                                                       |

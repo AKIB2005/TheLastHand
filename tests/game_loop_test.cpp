@@ -1,6 +1,6 @@
 #include "game.hpp"
 
-#include <cassert>
+#include <cstdlib>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -10,11 +10,20 @@ namespace {
 constexpr float kDt = 0.05f;
 constexpr int kMaxSteps = 20000;
 
+void Check(bool cond, const char *expr, int line) {
+  if (!cond) {
+    std::cerr << "game_loop_test failed at line " << line << ": " << expr << "\n";
+    std::exit(1);
+  }
+}
+
+#define CHECK(expr) Check((expr), #expr, __LINE__)
+
 GameData LoadValidData() {
   std::vector<std::string> errors;
   GameData data = LoadGameData("data", errors);
-  assert(errors.empty());
-  assert(!data.runs.empty());
+  CHECK(errors.empty());
+  CHECK(!data.runs.empty());
   return data;
 }
 
@@ -35,7 +44,7 @@ void RunUntilPhaseLeavesWave(GameState &state) {
     UpdateGame(state, kDt);
     ++steps;
   }
-  assert(steps < kMaxSteps);
+  CHECK(steps < kMaxSteps);
 }
 
 void TestPressStartOnlyInReady() {
@@ -43,19 +52,19 @@ void TestPressStartOnlyInReady() {
   const RunDef &run = data.runs[0];
   GameState state(data, run, 42);
 
-  assert(state.phase == Phase::Ready);
+  CHECK(state.phase == Phase::Ready);
 
   const Phase nonReadyPhases[] = {Phase::Wave, Phase::WaveReward,
                                   Phase::LevelReward, Phase::Won, Phase::Lost};
   for (Phase p : nonReadyPhases) {
     state.phase = p;
-    assert(!PressStart(state));
-    assert(state.phase == p);
+    CHECK(!PressStart(state));
+    CHECK(state.phase == p);
   }
 
   state.phase = Phase::Ready;
-  assert(PressStart(state));
-  assert(state.phase == Phase::Wave);
+  CHECK(PressStart(state));
+  CHECK(state.phase == Phase::Wave);
 }
 
 void TestUpdateGameNoOpOutsideWave() {
@@ -74,11 +83,11 @@ void TestUpdateGameNoOpOutsideWave() {
 
     UpdateGame(state, kDt);
 
-    assert(state.phase == p);
-    assert(state.lives == livesBefore);
-    assert(state.wave == waveBefore);
-    assert(state.spawner.time == timeBefore);
-    assert(state.enemies.size() == enemiesBefore);
+    CHECK(state.phase == p);
+    CHECK(state.lives == livesBefore);
+    CHECK(state.wave == waveBefore);
+    CHECK(state.spawner.time == timeBefore);
+    CHECK(state.enemies.size() == enemiesBefore);
   }
 }
 
@@ -97,21 +106,21 @@ void TestNoTowersLosesAndClearsWaveMods() {
   for (const auto &g : state.waves->waves[0].groups) {
     wave0Enemies += g.count;
   }
-  assert(wave0Enemies > 0);
+  CHECK(wave0Enemies > 0);
   state.lives = wave0Enemies;
 
   state.waveGlobalMods.damage = 2.5f;
   state.waveGlobalMods.range = 1.5f;
   state.waveGlobalMods.fireRate = 2.0f;
 
-  assert(PressStart(state));
+  CHECK(PressStart(state));
   RunUntilPhaseLeavesWave(state);
 
-  assert(state.lives == 0);
-  assert(state.phase == Phase::Lost);
-  assert(state.waveGlobalMods.damage == 1.0f);
-  assert(state.waveGlobalMods.range == 1.0f);
-  assert(state.waveGlobalMods.fireRate == 1.0f);
+  CHECK(state.lives == 0);
+  CHECK(state.phase == Phase::Lost);
+  CHECK(state.waveGlobalMods.damage == 1.0f);
+  CHECK(state.waveGlobalMods.range == 1.0f);
+  CHECK(state.waveGlobalMods.fireRate == 1.0f);
 }
 
 void TestWaveClearRewardAndFinishReward() {
@@ -119,7 +128,7 @@ void TestWaveClearRewardAndFinishReward() {
   const RunDef &run = data.runs[0];
   GameState state(data, run, 42);
 
-  assert(!state.slots.empty() && state.slots[0].tower.has_value());
+  CHECK(!state.slots.empty() && state.slots[0].tower.has_value());
   TowerDef strong = MakeStrongTowerDef(*state.slots[0].tower->def);
   state.slots[0].tower->def = &strong;
 
@@ -127,37 +136,37 @@ void TestWaveClearRewardAndFinishReward() {
   state.waveGlobalMods.range = 1.5f;
   state.waveGlobalMods.fireRate = 1.5f;
 
-  assert(PressStart(state));
+  CHECK(PressStart(state));
   RunUntilPhaseLeavesWave(state);
 
-  assert(state.phase == Phase::WaveReward);
-  assert(state.wave == 1);
-  assert(!state.offered.empty());
+  CHECK(state.phase == Phase::WaveReward);
+  CHECK(state.wave == 1);
+  CHECK(!state.offered.empty());
   for (const std::string &id : state.offered) {
     const CardDef *card = data.FindCard(id);
-    assert(card != nullptr);
-    assert(card->pool == kPoolWave);
+    CHECK(card != nullptr);
+    CHECK(card->pool == kPoolWave);
   }
-  assert(state.waveGlobalMods.damage == 1.0f);
-  assert(state.waveGlobalMods.range == 1.0f);
-  assert(state.waveGlobalMods.fireRate == 1.0f);
+  CHECK(state.waveGlobalMods.damage == 1.0f);
+  CHECK(state.waveGlobalMods.range == 1.0f);
+  CHECK(state.waveGlobalMods.fireRate == 1.0f);
 
   state.pending = PendingPick{state.offered[0], 0, {0}};
   state.pendingJoker = "pending_joker_test";
 
   FinishReward(state);
 
-  assert(state.phase == Phase::Ready);
-  assert(state.offered.empty());
-  assert(!state.pending.Active());
-  assert(state.pending.cardId.empty());
-  assert(state.pendingJoker.empty());
+  CHECK(state.phase == Phase::Ready);
+  CHECK(state.offered.empty());
+  CHECK(!state.pending.Active());
+  CHECK(state.pending.cardId.empty());
+  CHECK(state.pendingJoker.empty());
 }
 
 void TestLevelEndRewardAdvanceAndWin() {
   GameData data = LoadValidData();
   const RunDef &run = data.runs[0];
-  assert(run.levels.size() >= 2);
+  CHECK(run.levels.size() >= 2);
   GameState state(data, run, 42);
 
   TowerDef strong = MakeStrongTowerDef(*state.slots[0].tower->def);
@@ -165,15 +174,15 @@ void TestLevelEndRewardAdvanceAndWin() {
 
   // Clear the last wave of level 0.
   state.wave = state.TotalWaves() - 1;
-  assert(PressStart(state));
+  CHECK(PressStart(state));
   RunUntilPhaseLeavesWave(state);
 
-  assert(state.phase == Phase::LevelReward);
-  assert(!state.offered.empty());
+  CHECK(state.phase == Phase::LevelReward);
+  CHECK(!state.offered.empty());
   for (const std::string &id : state.offered) {
     const CardDef *card = data.FindCard(id);
-    assert(card != nullptr);
-    assert(card->pool == kPoolLevelEnd);
+    CHECK(card != nullptr);
+    CHECK(card->pool == kPoolLevelEnd);
   }
 
   // Set persistent run state and modified level state before advancing.
@@ -184,30 +193,30 @@ void TestLevelEndRewardAdvanceAndWin() {
 
   FinishReward(state);
 
-  assert(state.levelIndex == 1);
-  assert(state.phase == Phase::Ready);
-  assert(state.wave == 0);
+  CHECK(state.levelIndex == 1);
+  CHECK(state.phase == Phase::Ready);
+  CHECK(state.wave == 0);
   // Coins, jokers, and mods are kept across levels.
-  assert(state.coins == 77);
-  assert(state.jokers.size() == 1);
-  assert(state.globalMods.damage == 1.75f);
+  CHECK(state.coins == 77);
+  CHECK(state.jokers.size() == 1);
+  CHECK(state.globalMods.damage == 1.75f);
   // Lives and towers reset on the new level.
-  assert(state.lives == state.level->startLives);
-  assert(!state.slots.empty() && state.slots[0].tower.has_value());
-  assert(state.slots[0].tower->def != &strong);
-  assert(state.slots[0].tower->level == 1);
+  CHECK(state.lives == state.level->startLives);
+  CHECK(!state.slots.empty() && state.slots[0].tower.has_value());
+  CHECK(state.slots[0].tower->def != &strong);
+  CHECK(state.slots[0].tower->level == 1);
 
   // Clear the last wave of the final level -> LevelReward -> Won.
   StartLevel(state, static_cast<int>(run.levels.size()) - 1);
   state.slots[0].tower->def = &strong;
   state.wave = state.TotalWaves() - 1;
-  assert(PressStart(state));
+  CHECK(PressStart(state));
   RunUntilPhaseLeavesWave(state);
-  assert(state.phase == Phase::LevelReward);
+  CHECK(state.phase == Phase::LevelReward);
 
   FinishReward(state);
-  assert(state.phase == Phase::Won);
-  assert(state.offered.empty());
+  CHECK(state.phase == Phase::Won);
+  CHECK(state.offered.empty());
 }
 
 void TestEmptyOfferSkipsReward() {
@@ -220,21 +229,21 @@ void TestEmptyOfferSkipsReward() {
   state.slots[0].tower->def = &strong;
 
   // Wave 0 finishes with nothing to offer -> skips WaveReward straight to Ready.
-  assert(PressStart(state));
+  CHECK(PressStart(state));
   RunUntilPhaseLeavesWave(state);
-  assert(state.phase == Phase::Ready);
-  assert(state.wave == 1);
-  assert(state.offered.empty());
+  CHECK(state.phase == Phase::Ready);
+  CHECK(state.wave == 1);
+  CHECK(state.offered.empty());
 
   // Last wave of level 0 finishes with nothing to offer -> skips LevelReward
   // straight into level 1.
   state.wave = state.TotalWaves() - 1;
-  assert(PressStart(state));
+  CHECK(PressStart(state));
   RunUntilPhaseLeavesWave(state);
-  assert(state.levelIndex == 1);
-  assert(state.phase == Phase::Ready);
-  assert(state.wave == 0);
-  assert(state.offered.empty());
+  CHECK(state.levelIndex == 1);
+  CHECK(state.phase == Phase::Ready);
+  CHECK(state.wave == 0);
+  CHECK(state.offered.empty());
 }
 
 void TestJokerWaveStartAndWaveCleared() {
@@ -281,7 +290,7 @@ void TestJokerWaveStartAndWaveCleared() {
   GameState baseState(baseData, baseData.runs[0], 42);
   TowerDef strongBase = MakeStrongTowerDef(*baseState.slots[0].tower->def);
   baseState.slots[0].tower->def = &strongBase;
-  assert(PressStart(baseState));
+  CHECK(PressStart(baseState));
   RunUntilPhaseLeavesWave(baseState);
   const int killCoins = baseState.coins;
 
@@ -293,17 +302,17 @@ void TestJokerWaveStartAndWaveCleared() {
   state.jokers.push_back(HeldJoker{"test_joker_wave_start", 0});
   state.jokers.push_back(HeldJoker{"test_joker_wave_cleared", 0});
 
-  assert(PressStart(state));
-  assert(state.coins == 15);
-  assert(state.waveGlobalMods.damage == 1.5f);
-  assert(state.waveTypeMods.count("archer") == 1);
-  assert(state.waveTypeMods["archer"].fireRate == 1.25f);
+  CHECK(PressStart(state));
+  CHECK(state.coins == 15);
+  CHECK(state.waveGlobalMods.damage == 1.5f);
+  CHECK(state.waveTypeMods.count("archer") == 1);
+  CHECK(state.waveTypeMods["archer"].fireRate == 1.25f);
 
   RunUntilPhaseLeavesWave(state);
-  assert(state.phase == Phase::WaveReward);
-  assert(state.coins == killCoins + 15 + 25);
-  assert(state.waveGlobalMods.damage == 1.0f);
-  assert(state.waveTypeMods.empty());
+  CHECK(state.phase == Phase::WaveReward);
+  CHECK(state.coins == killCoins + 15 + 25);
+  CHECK(state.waveGlobalMods.damage == 1.0f);
+  CHECK(state.waveTypeMods.empty());
 
   // Run 3: losing a wave fires WaveStart, does NOT fire WaveCleared, and clears wave mods.
   GameState loseState(data, data.runs[0], 42);
@@ -314,16 +323,16 @@ void TestJokerWaveStartAndWaveCleared() {
   loseState.jokers.push_back(HeldJoker{"test_joker_wave_start", 0});
   loseState.jokers.push_back(HeldJoker{"test_joker_wave_cleared", 0});
 
-  assert(PressStart(loseState));
-  assert(loseState.coins == 15);
-  assert(loseState.waveGlobalMods.damage == 1.5f);
-  assert(!loseState.waveTypeMods.empty());
+  CHECK(PressStart(loseState));
+  CHECK(loseState.coins == 15);
+  CHECK(loseState.waveGlobalMods.damage == 1.5f);
+  CHECK(!loseState.waveTypeMods.empty());
 
   RunUntilPhaseLeavesWave(loseState);
-  assert(loseState.phase == Phase::Lost);
-  assert(loseState.coins == 15);
-  assert(loseState.waveGlobalMods.damage == 1.0f);
-  assert(loseState.waveTypeMods.empty());
+  CHECK(loseState.phase == Phase::Lost);
+  CHECK(loseState.coins == 15);
+  CHECK(loseState.waveGlobalMods.damage == 1.0f);
+  CHECK(loseState.waveTypeMods.empty());
 }
 
 } // namespace
