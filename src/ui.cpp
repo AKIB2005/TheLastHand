@@ -8,6 +8,7 @@
 #include "card_system.hpp"
 #include "game.hpp"
 #include "raylib.h"
+#include "tower_system.hpp"
 #include "view.hpp"
 
 namespace {
@@ -99,6 +100,11 @@ void DrawWrappedText(const std::string& text, int x, int y, int maxWidth, int ma
 bool IsOfferVisible(const GameState& state) {
     return (state.phase == Phase::WaveReward || state.phase == Phase::LevelReward) &&
            !state.pending.Active() && state.pendingJoker.empty() && !state.offered.empty();
+}
+
+bool IsModalOverlayVisible(const GameState& state) {
+    return IsOfferVisible(state) || !state.pendingJoker.empty() ||
+           state.phase == Phase::Won || state.phase == Phase::Lost;
 }
 
 Rectangle StartButtonRect() {
@@ -231,6 +237,38 @@ int FindClickedTowerSlot(const GameState& state, Vector2 mouse) {
     return bestSlot;
 }
 
+int FindHoveredTowerSlot(const GameState& state, Vector2 mouse) {
+    int bestSlot = -1;
+    float bestDistSq = kTowerClickRadius * kTowerClickRadius;
+    for (int i = 0; i < static_cast<int>(state.slots.size()); ++i) {
+        const auto& slot = state.slots[i];
+        if (!slot.tower || !slot.tower->def) {
+            continue;
+        }
+        const float dx = mouse.x - slot.pos.x;
+        const float dy = mouse.y - slot.pos.y;
+        const float distSq = dx * dx + dy * dy;
+        if (distSq <= bestDistSq) {
+            bestDistSq = distSq;
+            bestSlot = i;
+        }
+    }
+    return bestSlot;
+}
+
+int FindHoveredJokerSlot(const GameState& state, Vector2 mouse) {
+    if (state.phase == Phase::Won || state.phase == Phase::Lost) {
+        return -1;
+    }
+    const int count = std::min(kMaxJokers, static_cast<int>(state.jokers.size()));
+    for (int i = 0; i < count; ++i) {
+        if (CheckCollisionPointRec(mouse, JokerSlotRect(i))) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 // ---- HUD & overlays ----
 
 void DrawHud(const GameState& state) {
@@ -250,6 +288,7 @@ void DrawHud(const GameState& state) {
 }
 
 void DrawJokers(const GameState& state) {
+    const int hoveredJoker = FindHoveredJokerSlot(state, WorldMouse());
     for (int i = 0; i < kMaxJokers; ++i) {
         const Rectangle rect = JokerSlotRect(i);
         const int x = static_cast<int>(rect.x);
@@ -257,6 +296,7 @@ void DrawJokers(const GameState& state) {
         const int slotW = static_cast<int>(rect.width);
         const int slotH = static_cast<int>(rect.height);
         const bool filled = i < static_cast<int>(state.jokers.size());
+        const bool hovered = filled && (i == hoveredJoker);
 
         const char* label = "Empty";
         Color fill = Fade(BLACK, 0.35f);
@@ -266,13 +306,13 @@ void DrawJokers(const GameState& state) {
         if (filled) {
             const CardDef* card = state.data.FindCard(state.jokers[i].id);
             label = card ? card->name.c_str() : state.jokers[i].id.c_str();
-            fill = Color{45, 52, 70, 235};
-            border = GOLD;
+            fill = hovered ? Color{60, 70, 94, 245} : Color{45, 52, 70, 235};
+            border = hovered ? Color{255, 238, 128, 255} : GOLD;
             textColor = RAYWHITE;
         }
 
         DrawRectangle(x, slotY, slotW, slotH, fill);
-        DrawRectangleLines(x, slotY, slotW, slotH, border);
+        DrawRectangleLinesEx(rect, hovered ? 2.0f : 1.0f, border);
 
         const int maxTextW = std::max(0, slotW - 4);
         const std::string shown = FitText(label, kSlotFont, maxTextW);
@@ -457,6 +497,266 @@ void DrawJokerReplaceScreen(const GameState& state) {
     }
 }
 
+// ---- Target highlights & hover tooltips ----
+
+bool IsPendingChosenSlot(const GameState& state, int slot) {
+    return std::find(state.pending.slots.begin(), state.pending.slots.end(), slot) !=
+           state.pending.slots.end();
+}
+
+const Tower* HoveredTower(const GameState& state, const UiState& ui) {
+    if (IsModalOverlayVisible(state) || ui.hoverSlot < 0 ||
+        ui.hoverSlot >= static_cast<int>(state.slots.size())) {
+        return nullptr;
+    }
+    const auto& tower = state.slots[ui.hoverSlot].tower;
+    return (tower && tower->def) ? &*tower : nullptr;
+}
+
+Color TowerAccentColor(const TowerDef& def) {
+    return Color{
+        static_cast<unsigned char>(std::clamp(def.color[0], 0, 255)),
+        static_cast<unsigned char>(std::clamp(def.color[1], 0, 255)),
+        static_cast<unsigned char>(std::clamp(def.color[2], 0, 255)),
+        255,
+    };
+}
+
+std::string FormatStatValue(float value) {
+    const float rounded = std::round(value);
+    if (std::fabs(value - rounded) < 0.05f) {
+        return TextFormat("%.0f", rounded);
+    }
+    const float tenth = std::round(value * 10.0f) / 10.0f;
+    if (std::fabs(value - tenth) < 0.01f) {
+        return TextFormat("%.1f", tenth);
+    }
+    return TextFormat("%.2f", value);
+}
+
+Color StatDeltaColor(float effective, float base) {
+    constexpr float kEps = 0.01f;
+    if (effective > base + kEps) {
+        return Color{129, 230, 140, 255};
+    }
+    if (effective < base - kEps) {
+        return Color{255, 138, 128, 255};
+    }
+    return RAYWHITE;
+}
+
+Vector2 PlaceTooltipBox(float anchorX, float anchorY, float anchorOffset,
+                        float panelW, float panelH, int minY) {
+    float x = anchorX + anchorOffset;
+    if (x + panelW > static_cast<float>(kWorldW - kMargin)) {
+        x = anchorX - anchorOffset - panelW;
+    }
+    x = std::clamp(x, static_cast<float>(kMargin),
+                   static_cast<float>(kWorldW - kMargin) - panelW);
+
+    float y = anchorY - panelH * 0.5f;
+    const float topLimit = static_cast<float>(minY);
+    const float bottomLimit = static_cast<float>(kWorldH - kMargin) - panelH;
+    y = std::clamp(y, topLimit, std::max(topLimit, bottomLimit));
+    return Vector2{x, y};
+}
+
+void DrawTowerTargets(const GameState& state, const UiState& ui) {
+    if (!state.pending.Active() || IsModalOverlayVisible(state)) {
+        return;
+    }
+
+    const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(GetTime()) * 5.0f);
+    for (int i = 0; i < static_cast<int>(state.slots.size()); ++i) {
+        const Vector2 center{state.slots[i].pos.x, state.slots[i].pos.y};
+        const bool chosen = IsPendingChosenSlot(state, i);
+        const bool valid = CanChooseTower(state, i);
+        const bool hovered = (i == ui.hoverSlot);
+
+        if (chosen) {
+            const Color chosenColor{64, 224, 255, 255};
+            DrawCircleV(center, 22.0f, Fade(chosenColor, 0.20f));
+            DrawRing(center, 19.5f, 23.0f, 0.0f, 360.0f, 48, chosenColor);
+            DrawRing(center, 25.0f, 27.5f, 0.0f, 360.0f, 48, Fade(RAYWHITE, 0.85f));
+
+            const char* tag = "Selected";
+            const int tagFont = 11;
+            const int tagW = MeasureText(tag, tagFont);
+            const int pillW = tagW + 10;
+            const int pillH = 15;
+            const int pillX = std::clamp(static_cast<int>(center.x) - pillW / 2,
+                                         kMargin, kWorldW - kMargin - pillW);
+            const int pillY = std::max(kBarHeight + 2, static_cast<int>(center.y) - 38);
+            DrawRectangle(pillX, pillY, pillW, pillH, Color{18, 42, 54, 235});
+            DrawRectangleLines(pillX, pillY, pillW, pillH, chosenColor);
+            DrawText(tag, pillX + 5, pillY + 2, tagFont, chosenColor);
+            continue;
+        }
+
+        if (!valid) {
+            continue;
+        }
+
+        const Color validColor = hovered ? Color{255, 238, 120, 255} : GOLD;
+        const float innerR = 20.0f;
+        const float outerR = hovered ? 25.5f : (23.0f + pulse * 2.2f);
+        DrawCircleV(center, innerR, Fade(validColor, hovered ? 0.22f : 0.14f));
+        DrawRing(center, innerR, outerR, 0.0f, 360.0f, 48, Fade(validColor, 0.92f));
+    }
+}
+
+void DrawTowerRange(const GameState& state, const UiState& ui) {
+    const Tower* tower = HoveredTower(state, ui);
+    if (!tower) {
+        return;
+    }
+
+    const Vector2 center{state.slots[ui.hoverSlot].pos.x, state.slots[ui.hoverSlot].pos.y};
+    const TowerStats stats = EffectiveStats(state, *tower);
+    const Color accent = TowerAccentColor(*tower->def);
+
+    DrawCircleV(center, stats.range, Fade(accent, 0.10f));
+    DrawRing(center, std::max(0.0f, stats.range - 2.0f), stats.range,
+             0.0f, 360.0f, 72, Fade(accent, 0.72f));
+    DrawCircleLinesV(center, stats.range, Fade(RAYWHITE, 0.50f));
+
+    if (!state.pending.Active()) {
+        DrawRing(center, 18.5f, 21.0f, 0.0f, 360.0f, 40, Fade(RAYWHITE, 0.85f));
+    }
+}
+
+struct StatRow {
+    const char* label;
+    std::string value;
+    Color valueColor;
+};
+
+void DrawTowerPanel(const GameState& state, const UiState& ui) {
+    const Tower* tower = HoveredTower(state, ui);
+    if (!tower) {
+        return;
+    }
+
+    const TowerDef& def = *tower->def;
+    const TowerStats stats = EffectiveStats(state, *tower);
+    const int levelIdx = std::clamp(tower->level, 1, static_cast<int>(def.levels.size())) - 1;
+    const TowerLevelStats& base = def.levels[levelIdx];
+
+    std::vector<StatRow> rows;
+    rows.push_back({"Damage", FormatStatValue(stats.damage), StatDeltaColor(stats.damage, base.damage)});
+    rows.push_back({"Range", FormatStatValue(stats.range), StatDeltaColor(stats.range, base.range)});
+    rows.push_back({"Fire rate", FormatStatValue(stats.fireRate) + "/s",
+                    StatDeltaColor(stats.fireRate, base.fireRate)});
+    if (stats.splashRadius > 0.0f) {
+        rows.push_back({"Splash", FormatStatValue(stats.splashRadius), Color{255, 200, 120, 255}});
+    }
+    if (stats.slowFactor > 0.0f) {
+        const int pct = static_cast<int>(std::lround(stats.slowFactor * 100.0f));
+        const std::string slowText = (stats.slowDuration > 0.0f)
+                                         ? TextFormat("%d%% (%ss)", pct,
+                                                      FormatStatValue(stats.slowDuration).c_str())
+                                         : TextFormat("%d%%", pct);
+        rows.push_back({"Slow", slowText, Color{135, 220, 255, 255}});
+    }
+
+    constexpr int kTitleSize = 15;
+    constexpr int kRowSize = 13;
+    constexpr int kPad = 10;
+    constexpr int kColGap = 16;
+    constexpr int kRowStep = 17;
+
+    const std::string levelText = TextFormat("Lv %d", tower->level);
+    int contentW = MeasureText(def.name.c_str(), kTitleSize) + kColGap +
+                   MeasureText(levelText.c_str(), kRowSize);
+    for (const StatRow& row : rows) {
+        const int rowW = MeasureText(row.label, kRowSize) + kColGap +
+                         MeasureText(row.value.c_str(), kRowSize);
+        contentW = std::max(contentW, rowW);
+    }
+
+    const int panelW = std::max(176, contentW + kPad * 2);
+    const int panelH = kPad + kTitleSize + 6 + 6 + static_cast<int>(rows.size()) * kRowStep + kPad - 4;
+    const Vec2& pos = state.slots[ui.hoverSlot].pos;
+    const Vector2 origin = PlaceTooltipBox(pos.x, pos.y, 26.0f,
+                                           static_cast<float>(panelW),
+                                           static_cast<float>(panelH),
+                                           kBarHeight + kSlotGap);
+    const int px = static_cast<int>(origin.x);
+    const int py = static_cast<int>(origin.y);
+    const Color accent = TowerAccentColor(def);
+
+    DrawRectangle(px, py, panelW, panelH, Color{22, 27, 38, 244});
+    DrawRectangle(px, py, 3, panelH, accent);
+    DrawRectangleLines(px, py, panelW, panelH, Fade(RAYWHITE, 0.35f));
+
+    int cursorY = py + kPad;
+    const int innerLeft = px + kPad + 2;
+    const int innerRight = px + panelW - kPad;
+    const int maxNameW = std::max(40, (innerRight - innerLeft) - MeasureText(levelText.c_str(), kRowSize) - 8);
+    const std::string shownName = FitText(def.name, kTitleSize, maxNameW);
+    DrawText(shownName.c_str(), innerLeft, cursorY, kTitleSize, RAYWHITE);
+    const int levelW = MeasureText(levelText.c_str(), kRowSize);
+    DrawText(levelText.c_str(), innerRight - levelW, cursorY + 1, kRowSize, GOLD);
+
+    cursorY += kTitleSize + 5;
+    DrawLine(innerLeft, cursorY, innerRight, cursorY, Fade(RAYWHITE, 0.20f));
+    cursorY += 6;
+
+    for (const StatRow& row : rows) {
+        DrawText(row.label, innerLeft, cursorY, kRowSize, Fade(LIGHTGRAY, 0.90f));
+        const int valW = MeasureText(row.value.c_str(), kRowSize);
+        DrawText(row.value.c_str(), innerRight - valW, cursorY, kRowSize, row.valueColor);
+        cursorY += kRowStep;
+    }
+}
+
+void DrawJokerPanel(const GameState& state) {
+    const int hovered = FindHoveredJokerSlot(state, WorldMouse());
+    if (hovered < 0) {
+        return;
+    }
+
+    const std::string& id = state.jokers[hovered].id;
+    const CardDef* card = state.data.FindCard(id);
+    const std::string name = card ? card->name : id;
+    const std::string desc = (card && !card->description.empty())
+                                 ? card->description
+                                 : "No description";
+
+    constexpr int kPanelW = 240;
+    constexpr int kPad = 10;
+    constexpr int kTitleSize = 15;
+    constexpr int kBodySize = 13;
+    constexpr int kLineStep = kBodySize + 4;
+    const int innerW = kPanelW - kPad * 2;
+
+    const std::string shownName = FitText(name, kTitleSize, innerW);
+    const std::vector<std::string> lines = WrapText(desc, kBodySize, innerW, 6);
+    const int bodyLines = std::max(1, static_cast<int>(lines.size()));
+    const int panelH = kPad + kTitleSize + 5 + 6 + bodyLines * kLineStep + kPad - 4;
+
+    const Rectangle slotRect = JokerSlotRect(hovered);
+    const float desiredX = slotRect.x + (slotRect.width - static_cast<float>(kPanelW)) * 0.5f;
+    const float x = std::clamp(desiredX, static_cast<float>(kMargin),
+                               static_cast<float>(kWorldW - kMargin - kPanelW));
+    const float y = static_cast<float>(kBarHeight + kSlotGap);
+    const int px = static_cast<int>(x);
+    const int py = static_cast<int>(y);
+
+    DrawRectangle(px, py, kPanelW, panelH, Color{26, 32, 46, 246});
+    DrawRectangleLines(px, py, kPanelW, panelH, GOLD);
+
+    int cursorY = py + kPad;
+    DrawText(shownName.c_str(), px + kPad, cursorY, kTitleSize, GOLD);
+    cursorY += kTitleSize + 5;
+    DrawLine(px + kPad, cursorY, px + kPanelW - kPad, cursorY, Fade(GOLD, 0.35f));
+    cursorY += 6;
+
+    for (int i = 0; i < static_cast<int>(lines.size()); ++i) {
+        DrawText(lines[i].c_str(), px + kPad, cursorY + i * kLineStep, kBodySize, RAYWHITE);
+    }
+}
+
 // ---- Input handlers ----
 
 void HandleStartInput(GameState& state) {
@@ -516,7 +816,7 @@ void HandleJokerReplaceInput(GameState& state) {
 
 } // namespace
 
-void HandleInput(GameState& state, UiState&) {
+void HandleInput(GameState& state, UiState& ui) {
     if (state.phase == Phase::Ready) {
         HandleStartInput(state);
     } else if (!state.pendingJoker.empty()) {
@@ -526,9 +826,12 @@ void HandleInput(GameState& state, UiState&) {
     } else if (IsOfferVisible(state)) {
         HandleOfferInput(state);
     }
+    ui.hoverSlot = IsModalOverlayVisible(state) ? -1 : FindHoveredTowerSlot(state, WorldMouse());
 }
 
-void DrawUi(const GameState& state, const UiState&) {
+void DrawUi(const GameState& state, const UiState& ui) {
+    DrawTowerTargets(state, ui);
+    DrawTowerRange(state, ui);
     DrawHud(state);
     DrawJokers(state);
     DrawStartButton(state);
@@ -536,5 +839,7 @@ void DrawUi(const GameState& state, const UiState&) {
     DrawTowerPickPrompt(state);
     DrawJokerReplaceScreen(state);
     DrawHint(state);
+    DrawTowerPanel(state, ui);
+    DrawJokerPanel(state);
     DrawEndOverlay(state);
 }
